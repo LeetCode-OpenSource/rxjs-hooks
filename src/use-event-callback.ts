@@ -1,10 +1,7 @@
-import { useEffect, useCallback, useMemo } from 'react'
-import useConstant from 'use-constant'
-import { Observable, BehaviorSubject, Subject } from 'rxjs'
-import { tap } from 'rxjs/operators'
-import { useSyncExternalStore } from 'use-sync-external-store/shim'
+import { Observable, BehaviorSubject } from 'rxjs'
 
 import { RestrictArray, VoidAsNull, Not } from './type'
+import { useSubscription } from './use-subscription'
 
 export type VoidableEventCallback<EventValue> = EventValue extends void ? () => void : (e: EventValue) => void
 
@@ -46,46 +43,16 @@ export function useEventCallback<EventValue, State = void, Inputs = void>(
   inputs?: RestrictArray<Inputs>,
 ): ReturnedState<EventValue, State | null, Inputs> {
   const initialValue = (typeof initialState !== 'undefined' ? initialState : null) as VoidAsNull<State>
-  const event$ = useConstant(() => new Subject<EventValue>())
-  const state$ = useConstant(() => new BehaviorSubject<State | null>(initialValue))
-  const inputs$ = useConstant(
-    () => new BehaviorSubject<RestrictArray<Inputs> | null>(typeof inputs === 'undefined' ? null : inputs),
+  const [returnedCallback, state] = useSubscription<State | null, RestrictArray<Inputs>, EventValue>(
+    initialValue,
+    inputs,
+    (state$, inputs$, events$) => {
+      if (!inputs) {
+        return (callback as EventCallback<EventValue, State, void>)(events$, state$ as Observable<State>)
+      }
+      return callback(events$, state$ as Observable<State>, inputs$)
+    },
   )
 
-  useEffect(() => {
-    return () => {
-      state$.complete()
-      inputs$.complete()
-      event$.complete()
-    }
-  }, [])
-
-  const returnedCallback = useCallback(function eventCallback(e: EventValue) {
-    event$.next(e)
-  }, [])
-
-  useEffect(() => {
-    inputs$.next(inputs!)
-  }, inputs || [])
-
-  const subscribe = useMemo(() => {
-    let value$: Observable<State>
-    if (!inputs) {
-      value$ = (callback as EventCallback<EventValue, State, void>)(event$, state$ as Observable<State>)
-    } else {
-      value$ = (callback as any)(event$, state$ as Observable<State>, inputs$ as Observable<Inputs>)
-    }
-    return (onStorageChange: () => void) => {
-      const subscription = value$.pipe(tap((s) => state$.next(s))).subscribe(onStorageChange)
-      return () => subscription.unsubscribe()
-    }
-  }, [])
-
-  const getSnapShot = useMemo(() => {
-    return () => state$.getValue() as VoidAsNull<State>
-  }, [])
-
-  const state = useSyncExternalStore(subscribe, getSnapShot, getSnapShot)
-
-  return [returnedCallback as VoidableEventCallback<EventValue>, state]
+  return [returnedCallback as VoidableEventCallback<EventValue>, state as VoidAsNull<State>]
 }

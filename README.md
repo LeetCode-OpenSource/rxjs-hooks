@@ -384,5 +384,6 @@ const App = () => {
 };
 ```
 
-## Known issues
-If you are using React 18 + `StrictMode` under NODE_ENV=development, `rxjs-hooks` may not work properly. https://github.com/facebook/react/issues/24502#issuecomment-1118846544
+## React Strict Mode
+
+In development, React 18 can subscribe, clean up and subscribe again. Both hooks keep the latest state and inputs across this cycle. Return an observable with teardown logic for any timers or listeners it creates.
